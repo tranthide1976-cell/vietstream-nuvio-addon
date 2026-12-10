@@ -11,11 +11,6 @@ const {
   extractUrlParam
 } = require('../utils');
 
-/**
- * Lớp nền chung cho mọi nguồn phim.
- * Mỗi provider cần cài: search(q), listCatalog(kind, extra), detail(slug)
- * và có thể ghi đè resolveStream / extractStreamItem / buildMeta.
- */
 class BaseProvider {
   constructor(cfg) {
     this.id = cfg.id;
@@ -38,9 +33,6 @@ class BaseProvider {
 
   // ---------- Tìm & so khớp ----------
 
-  // Chấm điểm 1 ứng viên: IMDb trùng +30, tên gốc khớp tuyệt đối +100,
-  // tên Việt khớp +90, khớp một phần +10, năm chênh <=1 +20 (lệch xa -50),
-  // entry "Phần N/Season N" đúng mùa đang hỏi +25, sai mùa -40.
   scoreItem(it, { title, year, imdbId, type, season }) {
     const q = normTitle(title);
     if (!q) return -Infinity;
@@ -63,7 +55,6 @@ class BaseProvider {
     return score;
   }
 
-  // "Phần 2" / "Season 2" / "(Part 2)" / "S02" trong tên phim
   seasonMarker(it) {
     const hay = `${it.name || ''} ${it.originalName || ''}`.toLowerCase();
     let m = hay.match(/(?:phần|season|part)\s*(\d+)/);
@@ -73,7 +64,6 @@ class BaseProvider {
     return null;
   }
 
-  // Danh sách ứng viên xếp theo điểm giảm dần (score >= 10)
   matchCandidates(items, opts) {
     if (!Array.isArray(items)) return [];
     return items
@@ -87,7 +77,6 @@ class BaseProvider {
     return this.matchCandidates(items, opts)[0] || null;
   }
 
-  // Chọn đúng tập từ danh sách episode của một server
   pickEpisode(items, epNum, isMovie) {
     if (!Array.isArray(items) || !items.length) return null;
     if (isMovie) {
@@ -103,15 +92,16 @@ class BaseProvider {
 
   makeStream({ movieName, epLabel, audio, quality, url, externalUrl, headers }) {
     const q = quality || 'HD';
+    const hasCustomHeaders = Boolean(headers && (headers.Referer || headers.Origin));
     const stream = {
       name: `${this.name}\n${q} · ${audio || 'Vietsub'}`,
       title: [epLabel, movieName].filter(Boolean).join(' • '),
       behaviorHints: {
-        notWebReady: false,
+        // Bật notWebReady: true khi có custom headers để Stremio/Nuvio dùng proxy chèn Referer/Origin
+        notWebReady: hasCustomHeaders,
         bingeGroup: `${this.id}-${audioKey(audio || 'vietsub')}`
       }
     };
-    // tag nội bộ (không serialise ra JSON) để routes biết stream thuộc nguồn nào
     Object.defineProperty(stream, '_providerId', { value: this.id, enumerable: false });
     if (externalUrl) {
       stream.externalUrl = externalUrl;
@@ -145,7 +135,6 @@ class BaseProvider {
     return meta;
   }
 
-  // Danh sách tập (videos) từ episode đầu tiên tìm được
   videosFromServers(servers, metaId) {
     const primary = (servers || []).find((s) => (s.items || []).length) || servers?.[0];
     const items = primary ? primary.items || [] : [];
@@ -162,7 +151,6 @@ class BaseProvider {
       });
   }
 
-  // Luồng mặc định: search -> xếp hạng ứng viên -> thử từng ứng viên cho tới khi có stream
   async resolveStream({ imdbId, title, year, type, season, episode }) {
     const hits = await this.search(title);
     const cands = this.matchCandidates(hits, { title, year, imdbId, type, season });
@@ -175,7 +163,6 @@ class BaseProvider {
     return [];
   }
 
-  // Xây danh sách stream từ detail đã chuẩn hoá
   async streamsFromDetail(d, { season, episode }) {
     const isMovie = d.type !== 'series';
     const epNum = isMovie ? null : parseInt(episode, 10) || 1;
@@ -202,7 +189,6 @@ class BaseProvider {
     return streams;
   }
 
-  // Mỗi provider tự cài cách lấy m3u8 từ 1 episode item
   extractStreamItem(ep) {
     if (ep.m3u8) return { url: ep.m3u8 };
     if (ep.embed) {
@@ -213,7 +199,6 @@ class BaseProvider {
     return null;
   }
 
-  // ---------- Catalog (mỗi provider tự cài) ----------
   async listCatalog(/* kind, extra */) {
     return [];
   }
