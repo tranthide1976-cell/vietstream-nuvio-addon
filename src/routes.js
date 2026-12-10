@@ -68,6 +68,7 @@ function parseExtra(str) {
 }
 
 function shouldProxy(providerId) {
+  if (providerId === 'nguonc') return true;
   const cfg = PROVIDERS[providerId];
   if (!cfg || !cfg.proxy) return false;
   const list = CONFIG.proxyProviders;
